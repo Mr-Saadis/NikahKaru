@@ -36,38 +36,42 @@ export async function runMatching(
     );
   }
 
-  // 1. Get eligible candidates using the optimized RPC
   const candidateLimit = options.limit || 500; // Reasonable default for bulk
-  const { data: flatCandidates, error: candidatesError } = await supabase
-    .rpc('get_matching_candidates', {
-      p_source_profile_id: sourceProfileId,
-      p_limit: candidateLimit
-    });
 
-  if (candidatesError) {
-    throw new Error(`Failed to fetch candidates via RPC: ${candidatesError.message}`);
-  }
+  const fetchActiveCandidates = async (): Promise<any[]> => {
+    const { data: flatCandidates, error: candidatesError } = await supabase
+      .rpc('get_matching_candidates', {
+        p_source_profile_id: sourceProfileId,
+        p_limit: candidateLimit
+      });
 
-  // Defense-in-depth: exclude any candidate whose live status is not ACTIVE (e.g. recently PAUSED)
-  let activeCandidates: any[] = flatCandidates || [];
-  if (activeCandidates.length > 0) {
-    const candidateIds = activeCandidates.map((c: any) => c.profile_id).filter(Boolean);
-    if (candidateIds.length > 0) {
-      const { data: activeRows } = await supabase
-        .from('profiles')
-        .select('id')
-        .in('id', candidateIds)
-        .eq('status', 'ACTIVE');
-      if (activeRows) {
-        const activeSet = new Set(activeRows.map((r: any) => r.id));
-        activeCandidates = activeCandidates.filter((c: any) => activeSet.has(c.profile_id));
+    if (candidatesError) {
+      throw new Error(`Failed to fetch candidates via RPC: ${candidatesError.message}`);
+    }
+
+    // Defense-in-depth: exclude any candidate whose live status is not ACTIVE (e.g. recently PAUSED)
+    let candidates: any[] = flatCandidates || [];
+    if (candidates.length > 0) {
+      const candidateIds = candidates.map((c: any) => c.profile_id).filter(Boolean);
+      if (candidateIds.length > 0) {
+        const { data: activeRows } = await supabase
+          .from('profiles')
+          .select('id')
+          .in('id', candidateIds)
+          .eq('status', 'ACTIVE');
+        if (activeRows) {
+          const activeSet = new Set(activeRows.map((r: any) => r.id));
+          candidates = candidates.filter((c: any) => activeSet.has(c.profile_id));
+        }
       }
     }
-  }
+    return candidates;
+  };
 
-  // 2. Load source profile data from the materialized view
+  // 1. Load source profile data from the materialized view first
   let flatSourceData: any;
   let sourceError: any;
+  let mvRefreshed = false;
 
   ({ data: flatSourceData, error: sourceError } = await supabase
     .from('mv_matching_profiles')
@@ -79,6 +83,7 @@ export async function runMatching(
   if (!flatSourceData && !sourceError) {
     console.log('Source profile not in MV — refreshing materialized view...');
     const { error: refreshErr } = await supabase.rpc('refresh_mv_matching_profiles');
+    mvRefreshed = true;
     if (refreshErr) {
       console.error('MV refresh failed:', refreshErr.message);
     } else {
@@ -92,6 +97,16 @@ export async function runMatching(
 
   if (sourceError || !flatSourceData) {
     throw new Error(`Profile data is not available for matching yet. Please ensure the profile is fully saved and has ACTIVE status.`);
+  }
+
+  // 2. Get eligible candidates using the optimized RPC; if empty and MV was not refreshed yet, refresh MV once and retry
+  let activeCandidates = await fetchActiveCandidates();
+  if (activeCandidates.length === 0 && !mvRefreshed) {
+    const { error: refreshErr } = await supabase.rpc('refresh_mv_matching_profiles');
+    mvRefreshed = true;
+    if (!refreshErr) {
+      activeCandidates = await fetchActiveCandidates();
+    }
   }
 
   // 3. Bulk fetch preferences for source AND all candidates

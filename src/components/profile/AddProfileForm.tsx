@@ -1202,14 +1202,11 @@ export default function AddProfileForm() {
         return { completed, total, mandatoryComplete };
       }
       case 5: {
-        const total = 11;
+        const total = 8;
         let completed = 0;
         if (step5.current_country_id) completed++;
         if (step5.current_province_id) completed++;
         if (step5.current_city_id) completed++;
-        if (step5.permanent_country_id) completed++;
-        if (step5.permanent_province_id) completed++;
-        if (step5.permanent_city_id) completed++;
         if (step5.current_location_text) completed++;
         if (step5.house_status) completed++;
         if (step5.property_type) completed++;

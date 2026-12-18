@@ -502,6 +502,7 @@ export default function ProfilesListPage() {
       const data = await res.json();
       const realResults = data.candidates || [];
 
+      realMatchResultsMapRef.current[currentId] = realResults;
       setRealMatchResultsMap(prev => ({
         ...prev,
         [currentId]: realResults
@@ -745,7 +746,7 @@ export default function ProfilesListPage() {
     let cancelled = false;
 
     // Helper to fetch matches
-    const fetchMatches = async (id: string, forceFresh = false) => {
+    const fetchMatches = async (id: string, forceFresh = false, profileStatus?: ProfileStatus) => {
       if (!forceFresh && realMatchResultsMapRef.current[id]) return; // already fetched
       setIsFetchingMatches(true);
       try {
@@ -784,8 +785,30 @@ export default function ProfilesListPage() {
           realMatchResultsMapRef.current[id] = formattedResults;
           setRealMatchResultsMap(prev => ({ ...prev, [id]: formattedResults }));
         } else if (!cancelled) {
-          realMatchResultsMapRef.current[id] = [];
-          setRealMatchResultsMap(prev => ({ ...prev, [id]: [] }));
+          if (profileStatus === 'ACTIVE') {
+            try {
+              const previewRes = await fetch('/api/matching/preview', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sourceProfileId: id, userRole: role }),
+              });
+              if (previewRes.ok) {
+                const previewData = await previewRes.json();
+                const previewResults = previewData.candidates || [];
+                if (!cancelled) {
+                  realMatchResultsMapRef.current[id] = previewResults;
+                  setRealMatchResultsMap(prev => ({ ...prev, [id]: previewResults }));
+                }
+              } else {
+                console.warn('Auto preview matching failed with status:', previewRes.status);
+              }
+            } catch (previewErr) {
+              console.warn('Auto preview matching failed:', previewErr);
+            }
+          } else if (profileStatus === 'INACTIVE') {
+            realMatchResultsMapRef.current[id] = [];
+            setRealMatchResultsMap(prev => ({ ...prev, [id]: [] }));
+          }
         }
       } catch (e) {
         console.error('Failed to fetch DB matches', e);
@@ -803,7 +826,7 @@ export default function ProfilesListPage() {
       setActiveTab('overview');
       setSelectedMatchId(null);
       const isCompletedProfile = cached.status === 'INACTIVE';
-      fetchMatches(selectedId, isCompletedProfile);
+      fetchMatches(selectedId, isCompletedProfile, cached.status);
       return;
     }
 
@@ -815,7 +838,7 @@ export default function ProfilesListPage() {
           fullProfileCache.current[selectedId] = profile; // cache it
           setSelectedProfile(profile);
           setActiveTab('overview');
-          await fetchMatches(selectedId);
+          await fetchMatches(selectedId, false, profile.status);
         }
       })
       .catch((err) => {

@@ -125,7 +125,7 @@ export default function NotificationDropdown({
       >
         <Bell className={iconClass} size={iconSize} />
         {hasUnread && (
-          <span className="absolute top-1.5 right-2 w-2 h-2 bg-red-500 rounded-full border border-white animate-pulse"></span>
+          <span className="absolute top-1.5 right-2 w-2 h-2 bg-red-500 rounded-full border border-white"></span>
         )}
       </button>
 

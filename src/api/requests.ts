@@ -430,6 +430,8 @@ export async function deleteSentProfiles(
     p_candidate_ids: candidateProfileIds,
   });
 
+  let remainingCount: number = data?.remaining_count ?? 0;
+
   if (error) {
     console.warn('RPC revoke_or_delete_information_releases error, using direct delete fallback:', error);
     const { data: { user } } = await supabase.auth.getUser();
@@ -450,6 +452,8 @@ export async function deleteSentProfiles(
       .from('information_releases')
       .select('*', { count: 'exact', head: true })
       .eq('request_id', requestId);
+
+    remainingCount = count ?? 0;
 
     if (count === 0 || count === null) {
       await supabase
@@ -501,7 +505,7 @@ export async function deleteSentProfiles(
     console.warn('Failed to clean match_run_results during deleteSentProfiles:', cleanErr);
   }
 
-  return { success: true, remainingCount: data?.remaining_count ?? 0 };
+  return { success: true, remainingCount };
 }
 
 // =======================================================================

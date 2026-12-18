@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { Monitor } from 'lucide-react';
 import Sidebar from '@/components/layout/Sidebar';
 import ReferenceDataProvider from '@/components/providers/ReferenceDataProvider';
+import DevTestCheckpointBar from '@/components/dev/DevTestCheckpointBar';
 import { useAuth } from '@/lib/hooks/useAuth';
 
 export default function DashboardLayout({
@@ -81,6 +82,7 @@ export default function DashboardLayout({
         </main>
         
       </div>
+      {process.env.NODE_ENV === 'development' && <DevTestCheckpointBar />}
     </ReferenceDataProvider>
   );
 }

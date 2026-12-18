@@ -34,21 +34,21 @@ export async function GET(
       const r: any = userRoleData.roles;
       roleName = (Array.isArray(r) ? r[0]?.name : r?.name)?.toUpperCase() || '';
     }
-    const isManagerOrAdmin = roleName === 'MANAGER' || roleName === 'HIGH_LEVEL_ADMIN';
+    const isManagerOrAdmin = roleName === 'MANAGER' || roleName === 'HIGH_LEVEL_ADMIN' || roleName === 'DEVELOPER';
     const isAgent = !isManagerOrAdmin;
 
     // Ownership check: Agents may only view matches for profiles assigned to them
     if (isAgent) {
       const { data: prof } = await adminSupabase
         .from('profiles')
-        .select('id, current_agent_id')
+        .select('id, current_agent_id, created_by')
         .eq('id', id)
         .maybeSingle();
 
       if (!prof) {
         return NextResponse.json({ error: 'Profile not found' }, { status: 404 });
       }
-      if (prof.current_agent_id !== user.id) {
+      if (prof.current_agent_id !== user.id && prof.created_by !== user.id) {
         return NextResponse.json({ error: 'Forbidden: Profile not assigned to you' }, { status: 403 });
       }
     }

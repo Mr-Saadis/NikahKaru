@@ -106,8 +106,12 @@ export function MatchProfilePanel({
   const prevId = useRef<string | null>(null);
 
   useEffect(() => {
+    if (!isOpen) {
+      prevId.current = null;
+      return;
+    }
     if (isNewData) return;
-    if (isOpen && matchProfile?.candidateProfileId !== prevId.current) {
+    if (matchProfile?.candidateProfileId !== prevId.current) {
       prevId.current = matchProfile?.candidateProfileId || null;
       if (scrollRef.current) scrollRef.current.scrollTop = 0;
       
